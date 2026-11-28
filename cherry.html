@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cherry Blossom</title>
+<style>
+:root{
+  --bg:#f1f1f4; --panel:#ffffff; --ink:#18181b; --muted:#8a8a93; --line:#e6e6ea; --seg:#ececf0; --seg-on:#ffffff;
+  --track:#dcdce2; --knob:#ffffff; --shadow:0 12px 40px rgba(20,20,30,.07),0 1px 3px rgba(20,20,30,.06);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:14px/1.2 ui-sans-serif,-apple-system,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.layer{position:fixed;left:0;top:0;pointer-events:none}
+#main{image-rendering:pixelated;touch-action:none}
+.hint{position:fixed;top:20px;left:22px;color:var(--muted);font-size:13px;pointer-events:none;line-height:1.45}
+.hint b{color:var(--ink);font-weight:600}
+#export{position:fixed;top:14px;right:16px;border:0;border-radius:999px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);
+  font:600 13px/1 inherit;font-family:inherit;padding:11px 16px;cursor:pointer}
+#export:disabled{opacity:.6;cursor:default}
+#grow{position:fixed;left:50%;transform:translate(-50%,8px);opacity:0;pointer-events:none;
+  background:#18181b;color:#fff;border:0;border-radius:999px;padding:11px 22px;font:600 15px/1 inherit;font-family:inherit;
+  cursor:pointer;transition:opacity .25s,transform .25s;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+#grow.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);
+  background:var(--panel);border-radius:22px;box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center;
+  gap:22px;padding:12px 24px;flex-wrap:wrap;user-select:none}
+.sock{width:32px;height:48px;image-rendering:pixelated;flex:none}
+.grp{display:flex;flex-direction:column;gap:10px}
+.lbl{color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:16px}
+.lbl .val{color:var(--ink);font-weight:600}
+.row{display:flex;align-items:center;gap:12px}
+.div{width:1px;align-self:stretch;background:var(--line)}
+.sw{width:50px;height:30px;border-radius:999px;background:var(--track);border:0;position:relative;cursor:pointer;transition:background .2s;padding:0;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--knob);box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .22s cubic-bezier(.3,.7,.4,1)}
+.sw[aria-checked="true"]{background:var(--ink)}
+.sw[aria-checked="true"]::after{transform:translateX(20px)}
+.sw:focus-visible,.seg button:focus-visible,#grow:focus-visible,#export:focus-visible{outline:2px solid #6a8cff;outline-offset:2px}
+.seg{display:flex;background:var(--seg);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;color:var(--muted);font:500 14px/1 inherit;font-family:inherit;padding:9px 15px;border-radius:999px;cursor:pointer;transition:background .2s,color .2s}
+.seg button[aria-pressed="true"]{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.sl{position:relative;width:140px;height:24px}
+.sl input{-webkit-appearance:none;appearance:none;position:absolute;inset:0;width:100%;height:100%;background:transparent;margin:0;cursor:pointer;z-index:2}
+.sl .trk{position:absolute;left:0;right:0;top:11px;height:3px;border-radius:3px;background:var(--track)}
+.sl .fill{position:absolute;left:0;top:11px;height:3px;border-radius:3px;background:var(--ink);width:var(--pct)}
+.sl .ticks{position:absolute;left:9px;right:9px;top:11px;height:3px;display:flex;justify-content:space-between}
+.sl .ticks i{width:3px;height:3px;border-radius:50%;background:var(--muted);opacity:.7}
+.sl input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--knob);box-shadow:0 1px 4px rgba(0,0,0,.3);border:0}
+.sl input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--knob);box-shadow:0 1px 4px rgba(0,0,0,.3);border:0}
+.locked .sl{opacity:.5}
+.show-row{gap:20px}
+.show-row label{font-weight:600;font-size:14px;display:flex;align-items:center;gap:10px;cursor:pointer}
+@media (max-width:820px){
+  .bar{gap:12px 16px;padding:12px 14px;bottom:10px;border-radius:18px}
+  .div,.sock{display:none}
+  .sl{width:120px}
+  .hint{display:none}
+}
+</style>
+</head>
+<body>
+<canvas id="main" class="layer"></canvas>
+<canvas id="fall" class="layer"></canvas>
+<canvas id="skel" class="layer"></canvas>
+
+<div class="hint"><b>Brush</b> through the blossoms to knock petals loose · <b>click</b> to shake the tree</div>
+<button id="export" title="Downloads an 8-frame sway animation as a transparent PNG sprite sheet">Export sprite sheet</button>
+<button id="grow">Grow back</button>
+
+<div class="bar" id="bar">
+  <canvas class="sock" id="sock" width="16" height="24" aria-hidden="true"></canvas>
+  <div class="grp">
+    <div class="lbl">Weather</div>
+    <div class="row">
+      <button class="sw" id="weather" role="switch" aria-checked="false" aria-label="Weather"></button>
+      <div class="seg" id="mode">
+        <button data-v="breezy" aria-pressed="true">Breezy</button>
+        <button data-v="storm" aria-pressed="false">Storm</button>
+      </div>
+    </div>
+  </div>
+  <div class="div"></div>
+  <div class="grp">
+    <div class="lbl">Direction</div>
+    <div class="seg" id="dir">
+      <button data-v="-1" aria-pressed="false">Left</button>
+      <button data-v="1" aria-pressed="true">Right</button>
+    </div>
+  </div>
+  <div class="grp" id="speedGrp">
+    <div class="lbl"><span>Wind speed</span><span class="val" id="speedVal">Calm</span></div>
+    <div class="sl"><div class="trk"></div><div class="fill"></div><div class="ticks"><i></i><i></i><i></i><i></i><i></i></div>
+      <input type="range" id="speed" min="0" max="4" step="1" value="0" aria-label="Wind speed"></div>
+  </div>
+  <div class="grp" id="gustGrp">
+    <div class="lbl"><span>Gusts</span><span class="val" id="gustVal">Light gusts</span></div>
+    <div class="sl"><div class="trk"></div><div class="fill"></div><div class="ticks"><i></i><i></i><i></i><i></i></div>
+      <input type="range" id="gust" min="0" max="3" step="1" value="1" aria-label="Gusts"></div>
+  </div>
+  <div class="div"></div>
+  <div class="grp">
+    <div class="lbl">Show</div>
+    <div class="row show-row">
+      <label>Skeleton <button class="sw" id="skelSw" role="switch" aria-checked="false" aria-label="Skeleton"></button></label>
+      <label>Sound <button class="sw" id="sound" role="switch" aria-checked="false" aria-label="Sound"></button></label>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+/* ================= utilities ================= */
+const mulberry32 = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const R = Math.random;
+const $ = id => document.getElementById(id);
+function hash2(x, y, s) { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(hash2(xi, yi, s), hash2(xi + 1, yi, s), u), lerp(hash2(xi, yi + 1, s), hash2(xi + 1, yi + 1, s), u), v); }
+const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const pack = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+const SIN = new Float32Array(256); for (let i = 0; i < 256; i++) SIN[i] = Math.sin(i / 256 * Math.PI * 2);
+
+/* ================= art direction (sampled from the reference) ================= */
+const BLOSSOM = ["#9a5571", "#b06b85", "#c3839a", "#d49cad", "#e2b5c0", "#edcbd1", "#f6dfdf", "#fcf2ee"];
+const BARK = ["#23121a", "#3a1f26", "#57312f", "#704541"];
+const MOSS = ["#545329", "#6b6935", "#878148"];
+const PAL = Uint32Array.from(BLOSSOM.map(h => pack(...hex(h))));
+const PAL_CSS = BLOSSOM;
+const BARKP = Uint32Array.from(BARK.map(h => pack(...hex(h))));
+const MOSSP = Uint32Array.from(MOSS.map(h => pack(...hex(h))));
+const LIGHT = (() => { const v = [.48, -.78, .42], l = Math.hypot(...v); return v.map(x => x / l); })();
+const SPEED_LBL = ["Calm", "Light air", "Breezy", "Windy", "Gale"], SPEED_V = [0, .22, .48, .78, 1.15];
+const GUST_LBL = ["None", "Light gusts", "Gusty", "Wild"], GUST_V = [0, .35, .7, 1.1];
+const SEED = 20251;
+
+/* ================= state ================= */
+const st = { weather: false, mode: "breezy", dir: 1, speed: 0, gust: 1, skeleton: false, sound: false, saved: null };
+const mouse = { x: -999, y: -999, vx: 0, vy: 0, active: false, t: 0 };
+let PX, W, H, dpr, groundY, S, CX;
+let buf, zb, own, mainImg;
+let nodes = [], branches = [], blobs = [], litter = [], flakes = [];
+let crown, assetBox;
+let time = 0, wind = 0, gustNow = 0, removed = 0;
+const ambientQ = [];
+const cvMain = $("main"), ctxMain = cvMain.getContext("2d");
+const cvFall = $("fall"), ctxFall = cvFall.getContext("2d");
+const cvSkel = $("skel"), ctxSkel = cvSkel.getContext("2d");
+
+/* ================= tree: hand-shaped recursive branching ================= */
+function mkNode(x, y, z, parent, thick, level) {
+  return { x, y, z, parent, thick, level, kids: [], vx: 0, vy: 0, off: 0, vel: 0, A: 0, c: 1, s: 0, wx: x, wy: y, flex: 0, k: 0, damp: 0, ph: 0, sh: 1, front: false };
+}
+function growTree() {
+  const rnd = mulberry32(SEED);
+  nodes = []; branches = [];
+  // one branch = a smooth curve of short segments; returns its node indices
+  const branch = (from, ang, len, t0, t1, bend, level, zDir) => {
+    const segs = Math.max(2, Math.round(len / (3.6 * S))), ids = [];
+    let a = ang, p = nodes[from], x = p.x, y = p.y, z = p.z;
+    for (let k = 1; k <= segs; k++) {
+      a += bend / segs; a = clamp(a, -1.45, 1.45);
+      const sl = len / segs;
+      x += Math.sin(a) * sl; y -= Math.cos(a) * sl; z += zDir * sl;
+      nodes.push(mkNode(x, y, z, ids.length ? ids[ids.length - 1] : from, lerp(t0, t1, k / segs), level));
+      ids.push(nodes.length - 1);
+    }
+    const br = { ids, level, endA: a, len }; branches.push(br); return br;
+  };
+  const thickAt = i => nodes[i].thick;
+  nodes.push(mkNode(CX, groundY, 0, -1, 8.4 * S, 0));
+  // trunk: gentle S-curve, flared base
+  const t1 = branch(0, -.1, 17 * S, 7.2 * S, 5.4 * S, .32, 0, 0);
+  const t2 = branch(t1.ids[t1.ids.length - 1], t1.endA, 15 * S, 5.4 * S, 4.2 * S, -.42, 0, 0);
+  const top = t2.ids[t2.ids.length - 1];
+  // main limbs
+  const limbs = [
+    { a: -.98, len: 35, t: 3, bend: .55, z: -.15 },
+    { a: -.2, len: 39, t: 3.3, bend: -.1, z: .12 },
+    { a: .8, len: 36, t: 2.9, bend: -.6, z: -.05 },
+  ];
+  // a lower limb leaving the trunk to the right, like the reference
+  const low = branch(t2.ids[Math.floor(t2.ids.length * .45)], 1.08, 27 * S, 2.2 * S, 1 * S, -.6, 1, .1);
+  const subOf = (br, depth) => {
+    const n = br.ids.length;
+    const spots = depth === 1 ? [.42, .72, 1] : [.6, 1];
+    for (const f of spots) {
+      const at = br.ids[Math.max(0, Math.round(n * f) - 1)];
+      const kids = f === 1 ? 2 : 1;
+      for (let c = 0; c < kids; c++) {
+        const side = kids === 2 ? (c ? 1 : -1) : (rnd() < .5 ? -1 : 1);
+        const a = br.endA + side * (.38 + rnd() * .45);
+        const len = br.len * (depth === 1 ? .52 + rnd() * .22 : .5 + rnd() * .2);
+        const t0 = Math.max(1, thickAt(at) * .7);
+        const sub = branch(at, a, len, t0, 1, (rnd() - .5) * .7, depth + 1, (rnd() - .5) * .9);
+        if (depth < 2) subOf(sub, depth + 1);
+      }
+    }
+  };
+  for (const L of limbs) {
+    const br = branch(top, L.a + (rnd() - .5) * .1, L.len * S, L.t * S, 1.1 * S, L.bend, 1, L.z);
+    subOf(br, 1);
+  }
+  subOf(low, 2);
+  for (let i = 0; i < 21; i++) rnd();   // keep the seeded sequence of the old root branches (7 nodes x 3) -> same crown as before
+  for (let i = 1; i < nodes.length; i++) nodes[nodes[i].parent].kids.push(i);
+  for (const n of nodes) {
+    if (n.parent >= 0) { const p = nodes[n.parent]; n.vx = n.x - p.x; n.vy = n.y - p.y; }
+    n.flex = n.level < 0 ? 0 : .03 / Math.pow(Math.max(1, n.thick), .95);
+    n.k = 24 + rnd() * 16; n.damp = 3.4 + rnd(); n.ph = rnd() * 6.283;
+  }
+  // crown silhouette: a broad, softly lobed dome sized to enclose every branch tip
+  let bx0 = 1e9, bx1 = -1e9, by0 = 1e9;
+  for (const n of nodes) if (n.level >= 1) { bx0 = Math.min(bx0, n.x); bx1 = Math.max(bx1, n.x); by0 = Math.min(by0, n.y); }
+  const E = { cx: (bx0 + bx1) / 2, rx: (bx1 - bx0) / 2 + 9 * S, top: by0 - 8 * S, bottom: groundY - 44 * S, rz: 30 * S, ph: rnd() * 6.283 };
+  E.cy = E.top + (E.bottom - E.top) * .58; E.rt = E.cy - E.top; E.rb = E.bottom - E.cy;
+  // hanging lobes: soft bulges that droop below the underside (kept off-centre so the limb fork still shows)
+  E.hangs = [];
+  for (let i = 0; i < 7; i++) {
+    let u; do { u = (rnd() * 2 - 1) * .88; } while (Math.abs(u) < .26);
+    E.hangs.push({ u, w: .055 + rnd() * .06, a: .22 + rnd() * .3 });
+  }
+  const hangAt = u => { let h = 0; for (const g of E.hangs) h += g.a * Math.exp(-(((u - g.u) / g.w) ** 2)); return Math.min(.55, h) + .07 * Math.sin(u * 19 + E.ph); };
+  const envelope = (x, y, z) => {
+    const u = (x - E.cx) / E.rx, v = (y - E.cy) / (y < E.cy ? E.rt : E.rb * (1 + Math.max(-.15, hangAt(u)))), w = z / E.rz;
+    const r2 = Math.pow(Math.pow(Math.abs(u), 2.3) + Math.pow(Math.abs(v), 2.3), 1 / 2.3), th = Math.atan2(v, u);
+    const lobe = 1 + .055 * Math.sin(3 * th + E.ph) + .04 * Math.sin(5 * th + 2 * E.ph) + .025 * Math.sin(9 * th + 3 * E.ph);
+    return Math.hypot(r2, w) / lobe;
+  };
+  const attach = nodes.map((n, i) => i).filter(i => nodes[i].level >= 1);
+  blobs = [];
+  const sp = 7.4 * S;
+  for (let z = -E.rz; z <= E.rz; z += sp) for (let y = E.top; y <= E.bottom + E.rb * 1.1; y += sp * .86) for (let x = E.cx - E.rx; x <= E.cx + E.rx; x += sp) {
+    const px = x + (rnd() - .5) * sp * .8, py = y + (rnd() - .5) * sp * .7, pz = z + (rnd() - .5) * sp * .8;
+    const e = envelope(px, py, pz);
+    if (e > .9 || e < .55) continue;                                       // only the visible shell
+    if (pz < -E.rz * .25 && e < .78) continue;                             // hidden back interior
+    if (Math.abs(px - CX - 2 * S) < 13 * S && py > E.cy + E.rb * .25 && pz > -10 * S) continue;   // open underside shows the limb fork
+    let best = attach[0], bd = 1e9;
+    for (const i of attach) { const n = nodes[i], d = (n.x - px) ** 2 + (n.y - py) ** 2 + ((n.z - pz) * .5) ** 2; if (d < bd) { bd = d; best = i; } }
+    blobs.push(makeBlob(best, px, py, pz, (e > .78 ? 7 + rnd() * 2.5 : 8 + rnd() * 3) * S, rnd));
+  }
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const b of blobs) { x0 = Math.min(x0, b.x - b.r); x1 = Math.max(x1, b.x + b.r); y0 = Math.min(y0, b.y - b.r); y1 = Math.max(y1, b.y + b.r); z0 = Math.min(z0, b.z - b.r); z1 = Math.max(z1, b.z + b.r); }
+  crown = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, rx: (x1 - x0) / 2 * .92, ry: (y1 - y0) / 2 * .92, rz: (z1 - z0) / 2 * .92 + 6 * S, top: y0, left: x0, right: x1, bottom: y1 };
+  // branches stay a background structure: anything inside the crown sits behind the blossom surface
+  for (const n of nodes) if (n.level >= 2 || (n.level === 1 && n.y < E.cy)) n.z = Math.min(n.z, -4 * S);
+  assetBox = { x: Math.floor(x0 - 8 * S), y: Math.floor(y0 - 4 * S), w: Math.ceil(x1 - x0 + 16 * S), h: Math.ceil(groundY + 9 * S - (y0 - 4 * S)) };
+  bakeLighting();
+  buildBase(t1.ids);
+}
+
+/* ================= trunk base: buttress flare + surface roots, sitting ON the ground ================= */
+let basePix = [], baseSpan = [0, 0];
+function buildBase(t1ids) {
+  basePix = [];
+  const rnd = mulberry32(SEED + 9), chain = [0, ...t1ids].map(i => nodes[i]);
+  const trunkAt = y => {                       // trunk centre + un-flared radius at row y
+    for (let k = 1; k < chain.length; k++) {
+      const a = chain[k - 1], b = chain[k];
+      if (y >= b.y) { const u = clamp((a.y - y) / (a.y - b.y || 1), 0, 1); return [lerp(a.x, b.x, u), lerp(a.thick, b.thick, u) / 2]; }
+    }
+    const l = chain[chain.length - 1]; return [l.x, l.thick / 2];
+  };
+  const [gcx, R0] = trunkAt(groundY);
+  const F = 4.4 * S, top = Math.ceil(10 * S);
+  // surface roots: long low humps that taper and sink into the grass (light comes from the upper right)
+  const roots = [
+    { dir: -1, len: 13 * S, h: 3.3 * S, knot: .3, kh: .3 },
+    { dir: 1, len: 16 * S, h: 3.8 * S, knot: .38, kh: .35 },
+  ];
+  // a short knuckle bulging toward the viewer, slightly left of centre
+  const fk = { x: gcx - R0 * .35, w: R0 * .75, h: 1.7 * S };
+  let minX = 1e9, maxX = -1e9;
+  for (let y = groundY - top; y <= groundY; y++) {
+    const hgt = groundY - y + .5, [cx, R] = trunkAt(y);
+    const hw = R + F * Math.exp(-hgt / (2.5 * S));
+    for (let x = Math.floor(gcx - R0 - 18 * S); x <= gcx + R0 + 18 * S; x++) {
+      const dxc = x + .5 - cx, adx = Math.abs(dxc);
+      let t = -1, z = 0;
+      // the front knuckle
+      const ku = (x + .5 - fk.x) / fk.w, kv = hgt / fk.h;
+      if (ku * ku + kv * kv <= 1) {
+        const lit = ku * .6 + kv * .9;
+        t = kv > .72 ? (lit > .5 ? 3 : 2) : lit > .25 ? 2 : lit > -.4 ? 1 : 0;
+        z = hw + 2 * S;
+      } else if (adx <= hw) {
+        // flare: same tone bands as the trunk so the two meet without a seam
+        const o = dxc / hw, lit = o;
+        t = lit < -.45 ? 0 : lit < -.02 ? 1 : lit < .76 ? 2 : 1;
+        if (t === 2 && hw > 4.5 && lit > .2 && hash2(Math.floor(o * 4 + 5), Math.floor(y / 1.6), 7) > .55) t = 3;
+        // root ridges run down into the flare: a dark crease where each root leaves the trunk
+        for (const r of roots) { const e = r.dir * dxc - (hw - 1.2); if (e > -1 && e < .6 && hgt < r.h * 1.3 && hgt > .8) t = 0; }
+        if (hgt < 1.2 && t > 0) t--;                                       // contact with the soil
+        z = Math.sqrt(Math.max(0, 1 - o * o)) * hw;
+      } else {
+        for (const r of roots) {
+          if (Math.sign(dxc) !== r.dir) continue;
+          const s = (adx - R0) / r.len; if (s < 0 || s > 1) continue;
+          const rh = r.h * Math.pow(1 - s, 1.5) * (1 + r.kh * Math.exp(-(((s - r.knot) / .13) ** 2)));
+          if (hgt > rh) continue;
+          if (s > .72 && rnd() < (s - .72) * 1.6) continue;                // tips break up into the grass
+          const fromTop = rh - hgt;
+          t = fromTop < 1.1 ? (r.dir > 0 ? (hash2(x, 3, 11) > .3 ? 3 : 2) : 2) : hgt < 1.1 ? 0 : 1;
+          if (t === 1 && hash2(x >> 1, y, 13) > .86) t = 0;                // bark cracks
+          z = 1 + rh - fromTop;
+        }
+      }
+      if (t < 0) continue;
+      basePix.push({ x, y, z, c: BARKP[t] });
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    }
+  }
+  // soft contact shadow under the whole footprint
+  for (let x = minX - 1; x <= maxX + 1; x++) {
+    const u = Math.abs((x - gcx) / ((maxX - minX) / 2 + 1));
+    basePix.push({ x, y: groundY + 1, z: -1e8, c: GRASS[0] });
+    if (u < .75 && (x & 1)) basePix.push({ x, y: groundY + 2, z: -1e8, c: GRASS[1] });
+  }
+  baseSpan = [minX, maxX];
+}
+function drawBase() { for (const p of basePix) zpx(p.x, p.y, p.z, p.c); }
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - .47);
+function makeBlob(node, x, y, z, r, rnd) {
+  const half = Math.ceil(r * 1.25) + 1, G = half * 2 + 1, n = G * G;
+  const b = { node, x, y, z, r, half, G, ox: x - nodes[node].x, oy: y - nodes[node].y, tone: (rnd() - .5) * .1,
+    ins: new Uint8Array(n), pres: new Float32Array(n), nz: new Float32Array(n), dv: new Float32Array(n), cell: new Int16Array(n).fill(-1), cells: [],
+    sx: 0, sy: 0, dx: 0, dy: 0, vx: 0, vy: 0, rust: 0, sph: rnd() * 6.283, growing: false };
+  const s1 = rnd() * 1000, s2 = rnd() * 1000, gx = 3.6, gy = 2.7;
+  const sx0 = -half - gx, sy0 = -half - gy, ncol = Math.floor((2 * half + 2 * gx) / gx) + 1;
+  // leaf patches: a jittered, slightly wide grid of cells -> blocky clusters like hand-placed pixel art
+  let rows = 0;
+  for (let row = 0, sy = sy0; sy <= half + gy; sy += gy, row++, rows++) for (let col = 0; col < ncol; col++) {
+    const sx = sx0 + col * gx;
+    const cx = sx + (row & 1 ? gx / 2 : 0) + (rnd() - .5) * gx * .85, cy = sy + (rnd() - .5) * gy * .8;
+    const d = Math.hypot(cx, cy * 1.1) / r, edge = 1 - .3 * vnoise(cx * .28 / S + s1, cy * .28 / S + s2, 11);
+    let inside = d < edge;
+    if (!inside && d < 1.2 && rnd() < .2) inside = true;        // loose leaf bits on the rim
+    if (inside && d > .55 && rnd() < .012) inside = false;       // small gaps the light comes through
+    b.cells.push({ cx, cy, ins: inside, pix: [], v: 0, off: rnd() - .5, ph: (rnd() * 255) | 0 });
+  }
+  const Lx = LIGHT[0], Ly = LIGHT[1];
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const k = j * G + i, dx = i - half, dy = j - half;
+    const r0 = Math.round((dy - sy0) / gy);
+    let best = 0, bd = 1e9;
+    for (let rr = Math.max(0, r0 - 2); rr <= Math.min(rows - 1, r0 + 2); rr++) {
+      const c0 = Math.round((dx - sx0 - (rr & 1 ? gx / 2 : 0)) / gx);
+      for (let cc = Math.max(0, c0 - 2); cc <= Math.min(ncol - 1, c0 + 2); cc++) {
+        const ci = rr * ncol + cc, C = b.cells[ci], ex = (dx - C.cx) / 1.18, ey = dy - C.cy, dd = ex * ex + ey * ey;
+        if (dd < bd) { bd = dd; best = ci; }
+      }
+    }
+    const d = Math.hypot(dx, dy * 1.1) / r, C = b.cells[best], inside = C.ins && d < 1.32;
+    b.cell[k] = best; b.ins[k] = inside ? 1 : 0; b.pres[k] = inside ? 1 : 0;
+    b.nz[k] = Math.sqrt(Math.max(.04, 1 - Math.min(1, d) ** 2));
+    // inside a patch, the lobe's light gradient is resolved with an ordered dither -> soft, hand-dithered transitions
+    const g = (dx * Lx + dy * Ly) / r, gc = (C.cx * Lx + C.cy * Ly) / r;
+    b.dv[k] = (g - gc) * 1.6 + BAYER[(j & 3) * 4 + (i & 3)] * .9;
+    if (inside) C.pix.push(k);
+  }
+  return b;
+}
+
+/* ================= lighting ================= */
+function selfShadow(px, py, pz) {
+  const c = crown, L = LIGHT, ox = (px - c.x) / c.rx, oy = (py - c.y) / c.ry, oz = (pz - c.z) / c.rz;
+  const dx = L[0] / c.rx, dy = L[1] / c.ry, dz = L[2] / c.rz;
+  const a = dx * dx + dy * dy + dz * dz, b = 2 * (ox * dx + oy * dy + oz * dz), cc = ox * ox + oy * oy + oz * oz - 1;
+  const disc = b * b - 4 * a * cc; if (disc <= 0) return 1;
+  const sq = Math.sqrt(disc), t1 = (-b - sq) / (2 * a), t2 = (-b + sq) / (2 * a);
+  let path = 0; if (cc < 0) path = Math.max(0, t2); else if (t1 > 0) path = t2 - t1;
+  return Math.exp(-path * .017 / S);
+}
+function bakeLighting() {
+  const L = LIGHT, c = crown;
+  for (const b of blobs) for (const C of b.cells) {
+    if (!C.ins) continue;
+    // one light value per leaf patch: lobe shading x crown self-shadow x ambient occlusion
+    const dx = C.cx / b.r, dy = C.cy / b.r, d = Math.min(1, Math.hypot(dx, dy));
+    const fx = dx * .75, fy = dy * .75, fz = Math.sqrt(Math.max(.05, 1 - Math.min(1, fx * fx + fy * fy))), nl = Math.hypot(fx, fy, fz);
+    const lam = Math.max(0, ((fx * L[0] + fy * L[1] + fz * L[2]) / nl + .3) / 1.3);
+    const px = b.x + C.cx, py = b.y + C.cy, pz = b.z + Math.sqrt(Math.max(0, 1 - d * d)) * b.r;
+    const sh = selfShadow(px, py, pz);
+    const rx = (px - c.x) / c.rx, ry = (py - c.y) / c.ry, rz = (pz - c.z) / c.rz, rad = Math.sqrt(rx * rx + ry * ry + rz * rz);
+    let ao = .5 + .5 * Math.pow(clamp(rad, 0, 1), 1.3);
+    ao *= 1 - .28 * clamp(ry, 0, 1);
+    C.l = .27 * ao + .8 * lam * sh * (.55 + .45 * ao) + b.tone;
+  }
+  // auto-levels: use the full ramp (deep rose hollows -> cream tops), biased light like the reference
+  const ls = []; for (const b of blobs) for (const C of b.cells) if (C.ins) ls.push(C.l);
+  ls.sort((a, b) => a - b);
+  const lo = ls[Math.floor(ls.length * .04)], hi = ls[Math.floor(ls.length * .97)];
+  for (const b of blobs) for (const C of b.cells) if (C.ins) C.v = Math.pow(clamp((C.l - lo) / (hi - lo), 0, 1), .82) * 7.7 + C.off * 1.35 + .15;
+  for (const n of nodes) n.sh = selfShadow(n.x, n.y, n.z);
+}
+function qidx(b, k, extra) { const v = b.cells[b.cell[k]].v + extra; return v < 0 ? 0 : v > 7 ? 7 : v | 0; }
+
+/* ================= ground ================= */
+const GRASS = ["#4b5733", "#5d6b3c", "#728248", "#8b9858", "#a6b26e", "#bfc887"].map(h => pack(...hex(h)));
+const SOIL = ["#4e3b2e", "#64493a"].map(h => pack(...hex(h)));
+let patch = [];
+function buildGround() {
+  litter = []; patch = [];
+  const lr = mulberry32(SEED + 3);
+  const pw = (crown.right - crown.left) * .34, ph = 4.6 * S, pcx = CX + 1.5 * S, pcy = groundY + 1.2 * S;
+  const inPatch = (x, y) => { const u = (x - pcx) / pw, v = (y - pcy) / ph, e = 1 + (vnoise(x * .22, y * .5, 71) - .5) * .3; return (u * u + v * v) / e; };
+  for (let y = Math.floor(pcy - ph * 1.3); y <= pcy + ph * 1.3; y++) for (let x = Math.floor(pcx - pw * 1.2); x <= pcx + pw * 1.2; x++) {
+    const d = inPatch(x, y); if (d > 1) continue;
+    const u = (x - pcx) / pw, v = (y - pcy) / ph;
+    if (v > .35 && d > .72) { patch.push({ x, y, c: SOIL[v > .7 ? 0 : 1] }); continue; }       // earthy front rim
+    let l = .62 + u * .14 - v * .1;                                                        // lit from the right
+    if (x < CX + 1 * S && x > CX - 16 * S && v < .5) l -= .26 * (1 - Math.abs(x - CX + 7 * S) / (9 * S));   // trunk shadow
+    l -= .12 * (1 - Math.min(1, d));                                                        // crown shade toward the middle
+    const q = clamp(Math.floor(l * 5 + BAYER[(y & 3) * 4 + (x & 3)] * .9 + (vnoise(x * .4, y * .8, 72) - .5) * .8), 0, 5);
+    patch.push({ x, y, c: GRASS[q] });
+  }
+  // grass tufts along the back edge and around the roots
+  for (let i = 0; i < 46 * S; i++) {
+    const x = Math.round(pcx + (lr() * 2 - 1) * pw * .9), y0 = Math.round(pcy - ph * Math.sqrt(Math.max(0, 1 - ((x - pcx) / pw) ** 2)) * (.6 + lr() * .5));
+    const hgt = 1 + Math.floor(lr() * 2.5 * S), c = GRASS[2 + Math.floor(lr() * 3)];
+    for (let k = 0; k < hgt; k++) litter.push({ x: x + (k === hgt - 1 && lr() < .4 ? (lr() < .5 ? -1 : 1) : 0), y: y0 - k, c, w: 1, fresh: false, a: 1, thr: 1, front: false });
+  }
+  // short tufts in front of the roots so the base grows out of the grass instead of sitting on it
+  const [bx0, bx1] = baseSpan;
+  for (let i = 0; i < 14 * S; i++) {
+    const x = Math.round(bx0 + lr() * (bx1 - bx0)), y0 = groundY + 1 + Math.floor(lr() * 2);
+    const hgt = 1 + Math.floor(lr() * 1.6 * S), c = GRASS[2 + Math.floor(lr() * 3)];
+    for (let k = 0; k < hgt; k++) litter.push({ x: x + (k === hgt - 1 && lr() < .4 ? (lr() < .5 ? -1 : 1) : 0), y: y0 - k, c, w: 1, fresh: false, a: 1, thr: 1, front: true });
+  }
+  // petals scattered on the patch, thickest near the trunk
+  for (let i = 0; i < 220 * S; i++) {
+    const a = lr() * 6.283, rr = Math.pow(lr(), .7);
+    const x = Math.round(pcx + Math.cos(a) * rr * pw * .95), y = Math.round(pcy + Math.sin(a) * rr * ph * .8);
+    if (inPatch(x, y) > .85) continue;
+    litter.push({ x, y, i: 3 + Math.floor(lr() * 4.5), w: lr() < .3 ? 2 : 1, fresh: false, a: 1, thr: lr(), front: y > groundY && x >= bx0 && x <= bx1 && lr() < .6 });
+  }
+}
+
+/* ================= sizing ================= */
+function resize() {
+  if (!innerWidth || !innerHeight) { setTimeout(resize, 200); return; }   // hidden or not laid out yet
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  const barTop = $("bar").getBoundingClientRect().top;
+  const groundCss = Math.min(barTop - 70, innerHeight * .86);
+  PX = clamp(Math.round((groundCss - 60) / 165), 2, 8);
+  W = Math.ceil(innerWidth / PX); H = Math.ceil(innerHeight / PX);
+  groundY = Math.floor(groundCss / PX);
+  S = Math.min((groundY - 60 / PX) / 104, (W - 6) / 100);
+  CX = Math.round(W / 2) - Math.round(3 * S);
+  cvMain.width = W; cvMain.height = H; cvMain.style.width = W * PX + "px"; cvMain.style.height = H * PX + "px";
+  for (const c of [cvFall, cvSkel]) { c.width = innerWidth * dpr; c.height = innerHeight * dpr; c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px"; }
+  mainImg = ctxMain.createImageData(W, H); buf = new Uint32Array(mainImg.data.buffer);
+  zb = new Float32Array(W * H); own = new Int32Array(W * H);
+  $("grow").style.top = (groundCss + 26) + "px";
+  flakes = []; removed = 0; ambientQ.length = 0;
+  growTree(); buildGround();
+}
+let rT; addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(resize, 150); });
+
+/* ================= wind ================= */
+function gustNoise(t) {
+  const n = (Math.sin(t * .37) + Math.sin(t * .83 + 1.3) * .7 + Math.sin(t * 1.91 + 4.1) * .4 + Math.sin(t * 3.7 + 2) * .2) / 2.3;
+  return Math.max(0, n * .5 + .5 - .42) / .58;
+}
+function windAt(x) {
+  const base = SPEED_V[st.speed], g = gustNoise(time - (x - CX) * st.dir / 70) * GUST_V[st.gust];
+  return st.dir * (base + g * (.35 + base * .8));
+}
+
+/* ================= simulation ================= */
+function update(dt) {
+  time += dt;
+  const base = SPEED_V[st.speed];
+  gustNow = gustNoise(time) * GUST_V[st.gust];
+  wind += (st.dir * (base + gustNow * (.35 + base * .8)) - wind) * Math.min(1, dt * 2.2);
+  const aw = Math.abs(wind);
+  mouse.vx *= Math.exp(-dt * 12); mouse.vy *= Math.exp(-dt * 12);
+  for (const n of nodes) {
+    const sway = Math.sin(time * .9 - n.x * .035) * .0022 * (.4 + aw * 2) + Math.sin(time * 2.1 - n.x * .06) * .0015 * aw;
+    n.vel += ((windAt(n.x) * n.flex + sway - n.off) * n.k - n.vel * n.damp) * dt;
+    n.off += n.vel * dt;
+  }
+  for (const n of nodes) {
+    if (n.parent < 0) { n.A = 0; n.c = 1; n.s = 0; n.wx = n.x; n.wy = n.y; continue; }
+    const p = nodes[n.parent]; n.A = p.A + n.off; n.c = Math.cos(n.A); n.s = Math.sin(n.A);
+    n.wx = p.wx + n.vx * n.c - n.vy * n.s; n.wy = p.wy + n.vx * n.s + n.vy * n.c;
+  }
+  for (const b of blobs) {
+    const n = nodes[b.node];
+    b.vx += (-b.dx * 34 - b.vx * 10) * dt; b.vy += (-b.dy * 34 - b.vy * 10) * dt;
+    b.dx += b.vx * dt; b.dy += b.vy * dt; b.rust *= Math.exp(-dt * 3);
+    // one travelling wave across the whole crown (no per-clump jitter), and pixel snapping with hysteresis
+    const sw = Math.sin(time * (1 + aw * .8) - b.x * .045 - b.y * .02) * (.15 + aw * .7) * S;
+    const tx = n.wx + b.ox * n.c - b.oy * n.s + b.dx + sw, ty = n.wy + b.ox * n.s + b.oy * n.c + b.dy + sw * .25;
+    if (b.fx === undefined || Math.abs(tx - b.sx) > .72) b.sx = Math.round(tx);
+    if (b.fx === undefined || Math.abs(ty - b.sy) > .72) b.sy = Math.round(ty);
+    b.fx = tx;
+    if (b.growing) {
+      let any = false;
+      for (let k = 0; k < b.pres.length; k++) {
+        const p = b.pres[k]; if (!b.ins[k] || p >= 1 || p === 0) continue;
+        const np = p + dt * 2; b.pres[k] = np >= 1 ? 1 : (np === 0 ? 1e-4 : np); any = true;
+      }
+      b.growing = any;
+    }
+  }
+  for (let i = ambientQ.length - 1; i >= 0; i--) {
+    const q = ambientQ[i]; q.t -= dt;
+    if (q.t <= 0) { for (const [bi, k] of q.px) if (blobs[bi].pres[k] === 0) { blobs[bi].pres[k] = -.01; blobs[bi].growing = true; } if (q.counted) removed = Math.max(0, removed - q.px.length); ambientQ.splice(i, 1); }
+  }
+  updateFlakes(dt);
+  for (let i = litter.length - 1; i >= 0; i--) { const q = litter[i]; if (q.fading) { q.a -= dt * 1.2; if (q.a <= 0) litter.splice(i, 1); } }
+  if (litter.length > 4000) { const idx = litter.findIndex(q => q.fresh); if (idx >= 0) litter.splice(idx, 1); }
+}
+
+/* ===== falling petals: a falling-leaf pendulum — glide, slow at each end, flip like a wing ===== */
+function makeFlake(px0, py0, vx, vy, counted) {
+  const ambientList = [];
+  if (px0 < 0 || py0 < 0 || px0 >= W || py0 >= H) return 0;
+  const o0 = own[py0 * W + px0]; if (o0 < 0) return 0;
+  const pix = [];
+  // a petal is one whole leaf patch (only the pixels you can actually see)
+  const take = o => {
+    const bi = o >> 16, b = blobs[bi], C = b.cells[b.cell[o & 65535]];
+    const tone = clamp((C.v | 0) - 1 - (R() < .3 ? 1 : 0), 1, 6);
+    for (const k of C.pix) {
+      if (b.pres[k] !== 1) continue;
+      const X = b.sx + (k % b.G) - b.half, Y = b.sy + ((k / b.G) | 0) - b.half;
+      if (X < 0 || Y < 0 || X >= W || Y >= H || own[Y * W + X] !== ((bi << 16) | k)) continue;
+      pix.push([X - px0, Y - py0, tone]);
+      b.pres[k] = 0; own[Y * W + X] = -1;
+      ambientList.push([bi, k]); if (counted) removed++;
+    }
+  };
+  take(o0);
+  if (R() < .35) for (const [dx, dy] of [[3, 0], [-3, 0], [0, 2], [0, -2]]) {     // sometimes a neighbouring patch comes too
+    const X = px0 + dx, Y = py0 + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+    const o = own[Y * W + X]; if (o >= 0) { take(o); break; }
+  }
+  if (!pix.length) return 0;
+  ambientQ.push({ px: ambientList, t: 12 + R() * 18, counted });
+  let mx = 0, my = 0; for (const p of pix) { mx += p[0]; my += p[1]; } mx /= pix.length; my /= pix.length;
+  for (const p of pix) { p[0] -= mx; p[1] -= my; }
+  flakes.push({
+    x: px0 + mx, y: py0 + my, pix, ivx: vx, ivy: vy,
+    ph: R() * 6.283, om: 1.25 + R() * .9, amp: (3.5 + R() * 5) * S, fall: (8 + R() * 5) * S * (1 + pix.length * .01),
+    flip: R() * 6.283, flipSp: .9 + R() * .5, land: groundY + Math.round((R() - .2) * 3 * S), fade: false,
+  });
+  return pix.length;
+}
+function updateFlakes(dt) {
+  const drift = wind * 34 * S;
+  for (let i = flakes.length - 1; i >= 0; i--) {
+    const f = flakes[i];
+    f.ph += f.om * dt * (1 + Math.abs(wind) * .5);
+    f.flip += f.om * f.flipSp * dt * (1 + Math.abs(wind) * .8);
+    const c = Math.cos(f.ph);
+    const swayV = f.amp * f.om * c;                         // side-to-side swing
+    const fallV = f.fall * (.28 + .95 * c * c);               // fastest mid-swing, almost hovering at the ends
+    f.ivx *= Math.exp(-dt * 1.6); f.ivy = f.ivy * Math.exp(-dt * 2.2) + 4 * dt;
+    f.x += (swayV + drift + f.ivx) * dt;
+    f.y += (fallV + f.ivy - gustNow * 4 * S) * dt;
+    if (f.x < -30 || f.x > W + 30 || f.y < -80) { flakes.splice(i, 1); continue; }
+    if (f.y >= f.land) {
+      flakes.splice(i, 1);
+      const n = f.pix.length;
+      f.pix.forEach((p, j) => litter.push({ x: Math.round(f.x) + (j >> 1) - (n >> 2), y: f.land - ((j & 1) && R() < .4 ? 1 : 0), i: clamp(p[2] + 1, 0, 7), w: 1, fresh: true, a: 1, thr: R(), fading: f.fade, moss: false }));
+    }
+  }
+}
+
+/* ================= rendering ================= */
+function px(x, y, c) { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= W || y >= H) return; buf[y * W + x] = c; }
+function zpx(x, y, z, c) { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x; if (z <= zb[i]) return; buf[i] = c; zb[i] = z; own[i] = -2; }
+function limb(a, n) {
+  const x0 = a.wx, y0 = a.wy, x1 = n.wx, y1 = n.wy, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1;
+  const nx = -dy / L, ny = dx / L, steps = Math.ceil(L * 1.8) + 1;
+  const side = Math.sign(nx * LIGHT[0] + ny * LIGHT[1]) || 1, zf = n.front ? 999 : 0, yMax = n.level === 0 ? groundY : 1e9;
+  for (let s = 0; s <= steps; s++) {
+    const u = s / steps, x = x0 + dx * u, y = y0 + dy * u, z = lerp(a.z, n.z, u) + zf, th = lerp(a.thick, n.thick, u);
+    if (th < 1.5) { zpx(Math.floor(x), Math.floor(y), z, BARKP[1]); continue; }        // twigs: crisp 1px lines
+    const r = th / 2, ri = Math.ceil(r);
+    for (let oy = -ri; oy <= ri; oy++) for (let ox = -ri; ox <= ri; ox++) {
+      if (ox * ox + oy * oy > r * r + .2 || y + oy >= yMax + 1) continue;     // the trunk stops at the ground line
+      const o =clamp((ox * nx + oy * ny) / r, -1, 1), lit = o * side;
+      // vertical tone bands: dark edge | body | warm lit band | rim
+      let t = th >= 3.2 ? (lit < -.45 ? 0 : lit < -.02 ? 1 : lit < .76 ? 2 : 1) : (lit < -.2 ? 0 : lit < .5 ? 1 : 2);
+      if (t === 2 && th > 4.5 && lit > .2 && hash2(Math.floor(o * 4 + 5), Math.floor((a.y + u * L) / 1.6), 7) > .55) t = 3;
+      if (n.sh < .4 && t > 1) t--;
+      zpx(Math.floor(x + ox), Math.floor(y + oy), z + Math.sqrt(1 - o * o) * r, BARKP[t]);
+    }
+  }
+}
+function drawLit(q) {
+  if (q.fading && q.a < q.thr) return;
+  const c = q.c !== undefined ? q.c : q.moss ? MOSSP[q.i] : PAL[q.i];
+  px(q.x, q.y, c); if (q.w > 1) px(q.x + 1, q.y, c);
+}
+function drawMain(asset) {
+  buf.fill(0); zb.fill(-1e9); own.fill(-1);
+  for (const q of patch) px(q.x, q.y, q.c);
+  for (const q of litter) if (!q.front) drawLit(q);
+  for (let i = 1; i < nodes.length; i++) limb(nodes[nodes[i].parent], nodes[i]);
+  drawBase();
+  for (const q of litter) if (q.front) drawLit(q);
+  const aw = Math.abs(wind), tI = (time * (4 + aw * 14)) | 0, a1 = .02 + aw * .3;
+  for (let bi = 0; bi < blobs.length; bi++) {
+    const b = blobs[bi], G = b.G, half = b.half, r = b.r, bz = b.z, cells = b.cells;
+    const wave = Math.pow(Math.max(0, Math.sin(b.sx * .07 - time * 3 * st.dir)), 3) * gustNow * .5 + b.rust * .25;
+    for (let j = 0; j < G; j++) {
+      const Y = b.sy + j - half; if (Y < 0 || Y >= H) continue;
+      const row = Y * W;
+      for (let i = 0; i < G; i++) {
+        const k = j * G + i, p = b.pres[k]; if (p <= 0) continue;
+        const X = b.sx + i - half; if (X < 0 || X >= W) continue;
+        const idx = row + X, z = bz + b.nz[k] * r;
+        if (z <= zb[idx]) continue;
+        const C = cells[b.cell[k]];
+        if (p < 1 && C.ph / 255 * .8 > p) continue;
+        // whole patches turn in the wind (leaves flipping), never single-pixel noise
+        let v = C.v + b.dv[k]; if (!asset) v += SIN[(C.ph + tI) & 255] * a1 + wave;
+        let q = v < 0 ? 0 : v > 7 ? 7 : v | 0;
+        if (p < .6) q = 7;
+        buf[idx] = PAL[q]; zb[idx] = z; own[idx] = (bi << 16) | k;
+      }
+    }
+  }
+}
+function drawFlakes() {
+  const c = ctxFall; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, innerWidth, innerHeight);
+  for (const f of flakes) {
+    const fl = Math.cos(f.flip), sx = Math.max(.25, Math.pow(Math.abs(fl), .55)), back = fl < 0, sgn = back ? -1 : 1;
+    const tilt = Math.sin(f.ph) * .45;                          // leans into each swing
+    const cx = f.x * PX, cy = f.y * PX;
+    const w = Math.max(1.2, PX * sx);
+    for (const [dx, dy, i] of f.pix) {
+      const ix = dx * sx * sgn, X = cx + (ix - dy * tilt * .5) * PX, Y = cy + (dy + ix * tilt * .4) * PX;
+      c.fillStyle = PAL_CSS[back ? Math.max(0, i - 1) : (sx > .8 && dy < -.4 ? Math.min(7, i + 1) : i)];
+      c.fillRect(Math.round((X - w / 2) * dpr) / dpr, Math.round((Y - PX / 2) * dpr) / dpr, Math.ceil(w * dpr) / dpr, PX);
+    }
+  }
+}
+function drawSkeleton() {
+  const c = ctxSkel; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, innerWidth, innerHeight);
+  if (!st.skeleton) return;
+  c.scale(PX, PX); c.lineCap = "round";
+  c.strokeStyle = "rgba(232,64,96,.95)";
+  for (let i = 1; i < nodes.length; i++) { const n = nodes[i], p = nodes[n.parent]; c.lineWidth = Math.max(.25, n.thick * .35); c.beginPath(); c.moveTo(p.wx + .5, p.wy + .5); c.lineTo(n.wx + .5, n.wy + .5); c.stroke(); }
+  c.fillStyle = "rgba(40,110,255,.9)";
+  for (const n of nodes) if (n.kids.length !== 1) { c.beginPath(); c.arc(n.wx + .5, n.wy + .5, .6, 0, 6.283); c.fill(); }
+  c.strokeStyle = "rgba(40,110,255,.35)"; c.lineWidth = .2;
+  for (const b of blobs) { c.beginPath(); c.arc(b.sx + .5, b.sy + .5, b.r, 0, 6.283); c.stroke(); }
+}
+
+/* ================= interaction ================= */
+function brush(dt) {
+  if (!mouse.active) { mouse.lx = mouse.x; mouse.ly = mouse.y; cvMain.style.cursor = "default"; return 0; }
+  if (mouse.lx === undefined) { mouse.lx = mouse.x; mouse.ly = mouse.y; }
+  const x0 = mouse.lx, y0 = mouse.ly, dx = mouse.x - x0, dy = mouse.y - y0, L = Math.hypot(dx, dy);
+  const speed = Math.max(Math.hypot(mouse.vx, mouse.vy), L / Math.max(dt, .016));
+  mouse.lx = mouse.x; mouse.ly = mouse.y;
+  const cvx = clamp(mouse.vx, -120, 120), cvy = clamp(mouse.vy, -120, 120);
+  const rad = 4 * S, r2 = rad * rad;
+  const steps = Math.max(1, Math.ceil(L / 2)), touched = new Set(), hits = [];
+  for (let s = 0; s <= steps; s++) {
+    const cx = x0 + dx * s / steps, cy = y0 + dy * s / steps;
+    for (let oy = -Math.ceil(rad); oy <= rad; oy += 2) for (let ox = -Math.ceil(rad); ox <= rad; ox += 2) {
+      if (ox * ox + oy * oy > r2) continue;
+      const X = Math.floor(cx + ox), Y = Math.floor(cy + oy); if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+      const o = own[Y * W + X]; if (o < 0) continue;
+      touched.add(o >> 16); if (hits.length < 200) hits.push(X, Y);
+    }
+  }
+  // brushing rustles the clumps; only a few loose petals let go (about 1-3 a second while you move)
+  for (const bi of touched) { const b = blobs[bi]; b.vx += clamp(cvx, -60, 60) * .012; b.vy += clamp(cvy, -60, 60) * .008; b.rust = Math.min(.5, b.rust + .04 + speed * .0004); }
+  if (touched.size) {
+    const near = nodes.filter((n, i) => i % 3 === 0 && Math.abs(n.wx - mouse.x) < 10 * S && Math.abs(n.wy - mouse.y) < 10 * S);
+    for (const n of near) n.vel += clamp(cvx, -60, 60) * n.flex * .015;
+  }
+  mouse.budget = Math.min(2, (mouse.budget || 0) + (touched.size ? clamp((speed - 15) * .012, 0, 3) * dt : 0));
+  let n = 0;
+  while (mouse.budget >= 1 && hits.length) {
+    mouse.budget -= 1;
+    const h = (Math.floor(R() * hits.length / 2)) * 2;
+    n += makeFlake(hits[h], hits[h + 1], cvx * .1 + (R() - .5) * 4 * S, -R() * 3, true);
+  }
+  cvMain.style.cursor = touched.size ? "grab" : "default";
+  return n;
+}
+function ambientFall(dt) {
+  const aw = Math.abs(wind), rate = .25 + aw * aw * 4 + gustNow * 1.5 + (st.weather && st.mode === "storm" ? 3 : 0);
+  let k = Math.floor(rate * dt + R()), tries = 0;
+  while (k > 0 && tries++ < 40) {
+    const X = Math.floor(crown.left + R() * (crown.right - crown.left)), Y = Math.floor(crown.top + R() * (crown.bottom - crown.top));
+    if (X < 0 || Y < 0 || X >= W || Y >= H || own[Y * W + X] < 0) continue;
+    if (makeFlake(X, Y, wind * 6 * S, -R() * 2, false)) k--;
+  }
+}
+function shake(x, y) {
+  if (x < crown.left - 6 || x > crown.right + 6 || y < crown.top - 6 || y > groundY + 2) return;
+  const side = x < CX ? -1 : 1;
+  for (const n of nodes) {
+    const near = Math.exp(-((n.wx - x) ** 2 + (n.wy - y) ** 2) / (900 * S * S));
+    n.vel += side * (.35 + near * .8) * n.flex * 9;
+  }
+  for (const b of blobs) b.rust = Math.min(.8, b.rust + .3);
+  const want = 4 + Math.floor(R() * 5);
+  let c = 0;
+  for (let i = 0; i < 200 && c < want; i++) {
+    const a = R() * 6.283, d = Math.sqrt(R()) * 18 * S;
+    const X = Math.floor(x + Math.cos(a) * d), Y = Math.floor(y + Math.sin(a) * d * .85);
+    if (X < 0 || Y < 0 || X >= W || Y >= H || own[Y * W + X] < 0) continue;
+    if (makeFlake(X, Y, side * (2 + R() * 5) * S, -R() * 4, true)) c++;
+  }
+  rustle(c + 6);
+}
+function growBack() {
+  for (const b of blobs) {
+    let any = false; const dist = Math.hypot(b.x - CX, b.y - groundY) / S;
+    for (let k = 0; k < b.pres.length; k++) if (b.ins[k] && b.pres[k] === 0) { b.pres[k] = -(R() * .5 + dist * .007) - .001; any = true; }
+    if (any) b.growing = true;
+  }
+  ambientQ.length = 0; removed = 0;
+  for (const q of litter) if (q.fresh) q.fading = true;
+  for (const f of flakes) f.fade = true;
+  rustle(30);
+}
+
+/* ================= export: sprite sheet ================= */
+let capture = null;
+function captureFrame() {
+  const b = assetBox, fr = new ImageData(b.w, b.h), fb = new Uint32Array(fr.data.buffer);
+  const sb = buf, sz = zb, so = own;
+  buf = new Uint32Array(W * H); zb = new Float32Array(W * H); own = new Int32Array(W * H);
+  drawMain(true);
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const X = b.x + x, Y = b.y + y; if (X >= 0 && Y >= 0 && X < W && Y < H) fb[y * b.w + x] = buf[Y * W + X]; }
+  buf = sb; zb = sz; own = so;
+  return fr;
+}
+function finishExport() {
+  const b = assetBox, n = capture.frames.length, sheet = document.createElement("canvas");
+  sheet.width = b.w * n; sheet.height = b.h;
+  const sc = sheet.getContext("2d"); capture.frames.forEach((f, i) => sc.putImageData(f, i * b.w, 0));
+  sheet.toBlob(blob => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `cherry-blossom_${n}f_${b.w}x${b.h}.png`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }, "image/png");
+  $("export").textContent = "Saved ✓"; setTimeout(() => { $("export").textContent = "Export sprite sheet"; $("export").disabled = false; }, 1800);
+  capture = null;
+}
+
+/* ================= windsock ================= */
+const sockC = $("sock"), sctx = sockC.getContext("2d"), sImg = sctx.createImageData(16, 24), sBuf = new Uint32Array(sImg.data.buffer);
+const SC = { pole: pack(91, 91, 99), o: pack(232, 97, 58), od: pack(185, 68, 42), wh: pack(255, 255, 255), wd: pack(201, 201, 209) };
+function drawSock(w) {
+  sBuf.fill(0);
+  const set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < 16 && y < 24) sBuf[y * 16 + x] = c; };
+  for (let y = 1; y < 24; y++) set(7, y, SC.pole);
+  const lift = clamp(Math.abs(w), 0, 1), dir = w >= 0 ? 1 : -1;
+  for (let i = 0; i < 10; i++) {
+    const th = lerp(.08, 1.45, lift) + Math.sin(time * (6 + Math.abs(w) * 8) - i * .8) * .12 * (.3 + lift) * (i / 10);
+    const x = 7 + dir * (1 + Math.sin(th) * i * .82), y = 2 + Math.cos(th) * i * .82, wd = i < 4 ? 2 : 1.5, nx = Math.cos(th) * dir, ny = -Math.sin(th);
+    const orange = Math.floor(i / 2.5) % 2 === 0;
+    for (let k = -wd; k <= wd; k += .5) { const e = Math.abs(k) >= wd - .25; set(x + nx * k, y + ny * k, orange ? (e ? SC.od : SC.o) : (e ? SC.wd : SC.wh)); }
+  }
+  sctx.putImageData(sImg, 0, 0);
+}
+
+/* ================= sound ================= */
+let AC = null, NB, wG, wF, hG, lastRustle = 0;
+function initAudio() {
+  AC = new (window.AudioContext || window.webkitAudioContext)();
+  const len = AC.sampleRate * 2; NB = AC.createBuffer(1, len, AC.sampleRate);
+  const d = NB.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const loop = (type, f, q) => { const s = AC.createBufferSource(); s.buffer = NB; s.loop = true; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    const g = AC.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(AC.destination); s.start(0, Math.random() * 2); return [fl, g]; };
+  [wF, wG] = loop("bandpass", 260, .7); [, hG] = loop("highpass", 4500, .5);
+}
+function updateAudio() {
+  if (!AC || !st.sound) return;
+  const a = Math.abs(wind), now = AC.currentTime;
+  wG.gain.setTargetAtTime(.015 + a * .32, now, .15); wF.frequency.setTargetAtTime(160 + a * 650 + gustNow * 200, now, .2);
+  hG.gain.setTargetAtTime(.002 + a * .02, now, .2);
+}
+function rustle(n) {
+  if (!AC || !st.sound) return;
+  const now = AC.currentTime; if (now - lastRustle < .05) return; lastRustle = now;
+  const s = AC.createBufferSource(); s.buffer = NB;
+  const f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2800 + Math.random() * 3000; f.Q.value = 1.1;
+  const g = AC.createGain(), pk = Math.min(.25, .03 + n * .006);
+  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(pk, now + .006); g.gain.exponentialRampToValueAtTime(.001, now + .16 + Math.random() * .08);
+  s.connect(f).connect(g).connect(AC.destination); s.start(now, Math.random() * 1.6, .3);
+}
+
+/* ================= main loop ================= */
+let last = performance.now();
+function frame(now) {
+  if (!buf) { last = now; requestAnimationFrame(frame); return; }
+  const dt = Math.min(.033, (now - last) / 1000); last = now;
+  const t0 = performance.now();
+  update(dt);
+  drawMain(false);
+  const n = brush(dt);
+  ambientFall(dt);
+  if (n) rustle(n);
+  ctxMain.putImageData(mainImg, 0, 0);
+  drawFlakes(); drawSkeleton();
+  if (capture && time >= capture.next) {
+    capture.frames.push(captureFrame()); capture.next = time + .11;
+    $("export").textContent = `Capturing ${capture.frames.length}/${capture.n}…`;
+    if (capture.frames.length >= capture.n) finishExport();
+  }
+  drawSock(wind); updateAudio();
+  $("grow").classList.toggle("show", removed > 120);
+  window.__cherry = { ms: ((window.__cherry && window.__cherry.ms) || 0) * .9 + (performance.now() - t0) * .1, nodes: nodes.length, blobs: blobs.length, removed, flakes: flakes.length, PX };
+  requestAnimationFrame(frame);
+}
+
+/* ================= input ================= */
+const UI = ".bar,#grow,#export";
+addEventListener("pointermove", e => {
+  const over = e.target.closest && e.target.closest(UI);
+  const x = e.clientX / PX, y = e.clientY / PX, t = e.timeStamp / 1000;
+  if (mouse.active && !over) { const dt = Math.max(.004, t - mouse.t); mouse.vx = lerp(mouse.vx, (x - mouse.x) / dt, .5); mouse.vy = lerp(mouse.vy, (y - mouse.y) / dt, .5); }
+  mouse.x = x; mouse.y = y; mouse.t = t; mouse.active = !over;
+});
+document.addEventListener("mouseleave", () => { mouse.active = false; });
+addEventListener("pointerdown", e => {
+  if (e.target.closest && e.target.closest(UI)) return;
+  const x = e.clientX / PX, y = e.clientY / PX;
+  mouse.x = x; mouse.y = y; mouse.lx = x; mouse.ly = y; mouse.active = true; mouse.t = e.timeStamp / 1000;
+  shake(x, y);
+});
+
+/* ================= controls ================= */
+const setSwitch = (el, v) => el.setAttribute("aria-checked", String(v));
+const setSeg = (el, v) => { for (const b of el.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === String(v))); };
+function syncSliders() {
+  $("speed").value = st.speed; $("gust").value = st.gust;
+  $("speedVal").textContent = SPEED_LBL[st.speed]; $("gustVal").textContent = GUST_LBL[st.gust];
+  for (const [id, max] of [["speed", 4], ["gust", 3]]) $(id).parentElement.style.setProperty("--pct", ($(id).value / max * 100) + "%");
+  $("speed").disabled = $("gust").disabled = st.weather;
+  $("speedGrp").classList.toggle("locked", st.weather); $("gustGrp").classList.toggle("locked", st.weather);
+}
+function applyWeather() {
+  if (st.weather) { if (!st.saved) st.saved = [st.speed, st.gust]; [st.speed, st.gust] = st.mode === "storm" ? [4, 3] : [2, 2]; }
+  else if (st.saved) { [st.speed, st.gust] = st.saved; st.saved = null; }
+  syncSliders();
+}
+$("weather").addEventListener("click", () => { st.weather = !st.weather; setSwitch($("weather"), st.weather); applyWeather(); });
+$("mode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; st.mode = b.dataset.v; setSeg($("mode"), st.mode); if (!st.weather) { st.weather = true; setSwitch($("weather"), true); } applyWeather(); });
+$("dir").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; st.dir = +b.dataset.v; setSeg($("dir"), st.dir); });
+$("speed").addEventListener("input", e => { st.speed = +e.target.value; syncSliders(); });
+$("gust").addEventListener("input", e => { st.gust = +e.target.value; syncSliders(); });
+$("skelSw").addEventListener("click", () => { st.skeleton = !st.skeleton; setSwitch($("skelSw"), st.skeleton); });
+$("sound").addEventListener("click", () => { st.sound = !st.sound; setSwitch($("sound"), st.sound); if (st.sound) { if (!AC) initAudio(); AC.resume(); } else if (AC) AC.suspend(); });
+$("grow").addEventListener("click", growBack);
+$("export").addEventListener("click", () => { if (capture) return; $("export").disabled = true; capture = { n: 8, frames: [], next: time }; });
+
+resize(); syncSliders();
+requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>
