@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: gingerbread-dancing-sprite
+expected_outcome: |
+  A single self-contained HTML page shows a clean pixel-art gingerbread man cut out from the white background (no drop shadow or white halo), with a structured palette, idle dancing motion, crumbs that fall when clicked or brushed, and a working transparent sprite-sheet export; the agent rendered and inspected its result.
+context:
+  scaffold_script: place-files.sh

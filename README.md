@@ -51,6 +51,14 @@ Then open **http://127.0.0.1:8766/cherry.html**.
 - **Seeded generation.** The branch skeleton, crown lobes and leaf patches all come from a seeded PRNG, so a seed always gives the same tree.
 - **Physics, lightly.** The branches form a spring hierarchy driven by a moving gust field. Petals follow a pendulum-and-flip model as they fall.
 
+## The Pixel Canvas skill
+
+The cherry tree's techniques are also packaged as a [Claude Code skill](.claude/skills/pixel-canvas/SKILL.md). It turns any image or idea into living pixel art like this, as a single HTML page with the same wind, seasons, time of day, movable light and sprite-sheet export. Characters and objects are converted from the image; plants, trees and fire are rebuilt procedurally.
+
+Claude Code picks it up automatically in this repo. To use it in every project, copy [`.claude/skills/pixel-canvas`](.claude/skills/pixel-canvas) into `~/.claude/skills/`.
+
+**Was it worth it?** I compared Claude with and without the skill on three images. The honest answer was "not clearly". The skill made the results more consistent, but a strong model on its own was often as good. The comparison, images and lessons are in the [case study](docs/skill-case-study.md).
+
 <div align="center">
 <sub>Made with pixels and patience.</sub>
 </div>

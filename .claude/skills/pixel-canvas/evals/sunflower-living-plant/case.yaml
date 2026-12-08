@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: sunflower-living-plant
+expected_outcome: |
+  An interactive HTML scene with a procedurally built whole sunflower plant (stem, leaves, large head with petals and seed disk, ground patch) in colours drawn from the photo, swaying in wind with the head lagging the stem, with selectable seasons that change the plant's structure (bud, bloom, wilt, winter) and pointer interaction; the agent rendered and inspected several states.
+context:
+  scaffold_script: place-files.sh

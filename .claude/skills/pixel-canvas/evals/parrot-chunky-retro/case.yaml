@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: parrot-chunky-retro
+expected_outcome: |
+  A browser page with a chunky (low-resolution) saturated pixel-art parrot separated from the green photo background, whose feathers visibly ruffle in wind while the beak stays rigid, with transparent PNG export; the agent checked the result visually.
+context:
+  scaffold_script: place-files.sh
